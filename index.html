@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="cs"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Šum s výřezem</title>
+<meta name="claude:search" content="Zvukový nástroj pro mobil ke zkoušení maskování tinitu. Člověk naladí tón, invertuje ho a poslouchá šum, ze kterého je pásmo kolem té frekvence odstraněné, pro každé ucho zvlášť. Otočné knoflíky pro hlasitost, vyvážení, šířku a dvě frekvence pod živým spektrem levého a pravého ucha na petrolejovém poli. Také: generátor šumu, notch filtr, notched noise.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a2127);--ink:light-dark(#0d2b32,#e6f3f0);--dim:light-dark(#48636a,#a3bfc1);--line:light-dark(#c3d2d2,#2b4d55);--soft:light-dark(#e3f0ec,#143640);--deep:#0f3d46;--foam:#bfe6dc;--hot:light-dark(#d4431f,#ff8a6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+.in{max-width:760px;margin:auto;padding-inline:16px}
+button,input{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:none;min-height:46px;padding:4px 3px;font-size:15px;line-height:1.15;font-weight:500}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible{outline-offset:-4px}
+</style></head><body>
+
+<style>
+header{background:var(--deep);color:#eaf6f3}
+header .in{padding-block:14px 10px}
+h1{font-size:22px;line-height:1.1;margin:0;font-weight:600}
+#say{margin:4px 0 8px;font-size:15px;min-height:3em;color:#cfe6e1}
+#plot{display:block;width:100%;height:clamp(220px,34vh,360px);touch-action:pan-y;cursor:ew-resize}
+</style>
+<header><div class="in">
+<h1>Šum s výřezem</h1>
+<p id="say" aria-live="polite"></p>
+<canvas id="plot" role="img" aria-label="Spektrum zvuku: vodorovně frekvence, svisle hlasitost. Nahoře levé ucho, dole pravé. Tažením do stran se posouvá střed pásma daného ucha."></canvas>
+</div></header>
+
+<style>
+main{padding-block:14px 24px}
+#mode{margin-bottom:14px}
+.knobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.two{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.k{text-align:center}
+.k svg{display:block;width:100%;max-width:92px;margin:auto;touch-action:none;cursor:grab;border-radius:50%}
+.k .nm{display:block;font-weight:600;font-size:15px}
+.k .val{display:flex;align-items:baseline;justify-content:center;gap:4px;border-bottom:2px solid var(--line);margin:0 auto 8px;max-width:130px}
+.k .val:focus-within{border-color:var(--hot)}
+.k input{width:3.3em;border:0;background:none;text-align:right;font-size:20px;font-weight:600;padding:6px 0;min-height:44px;font-variant-numeric:tabular-nums;outline:0}
+.k .val span{font-size:14px;color:var(--dim)}
+.pm{display:flex;justify-content:center;gap:4px}
+.pm button{width:46px;height:44px;border:1px solid var(--line);background:var(--soft);border-radius:10px;font-size:22px;line-height:1}
+.two svg{max-width:124px}
+.fq{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:4px;max-width:210px;margin:4px auto 0}
+.fq input{width:100%;text-align:center;font-size:18px;padding:0;border-bottom:2px solid var(--line)}
+.fq input:focus{border-color:var(--hot)}
+.oct{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:210px;margin:6px auto 0}
+.fq button,.oct button{height:44px;border:1px solid var(--line);background:var(--soft);border-radius:10px;font-size:22px;line-height:1;padding:0}
+.oct button{background:none;font-size:15px;font-weight:500}
+.opts{display:grid;gap:14px;margin-top:22px}
+.opts h2{font-size:15px;margin:0 0 5px;font-weight:600}
+@media(min-width:700px){.opts{grid-template-columns:1fr 1fr}}
+#bar{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);z-index:2}
+#bar .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:10px;padding-block:10px calc(10px + env(safe-area-inset-bottom,0px))}
+#bar button{min-height:54px;border-radius:14px;font-weight:600;line-height:1.15;border:2px solid var(--ink);background:none;padding:4px 10px}
+#play{background:var(--ink)!important;color:var(--bg)}
+#inv{border-color:var(--hot)!important;color:var(--hot)}
+</style>
+<main class="in">
+<div class="seg" id="mode" role="group" aria-label="Co má hrát"></div>
+<div class="knobs" id="knobs"></div>
+<div class="knobs two" id="freqs"></div>
+<div class="opts" id="opts"></div>
+</main>
+
+<style>
+.info{background:var(--soft)}
+.info .in{padding-block:28px 40px}
+.info h2{font-size:22px;line-height:1.15;margin:26px 0 8px}.info h2:first-child{margin-top:0}
+.info p,.info li{max-width:66ch;margin:0 0 9px}.info ol,.info ul{padding-left:1.3em;margin:0}
+.info a{color:inherit}
+</style>
+<section class="info"><div class="in">
+<h2>Jak postupovat</h2>
+<ol>
+<li>Nasaďte sluchátka, hlasitost stáhněte dolů a přehrajte <b>Tón</b>. Otáčejte frekvencí, dokud se nebude podobat vašemu tinitu. Každé ucho má vlastní; když otočíte vyvážení úplně na jednu stranu, uslyšíte jen to, které právě ladíte. Když spíš syčí, než píská, zkuste <b>Jen pásmo</b>.</li>
+<li>Vyzkoušejte tón o oktávu níž a výš. Záměna o oktávu je při hledání výšky častá.</li>
+<li>Stiskněte <b>Invertovat</b>. Nalezené pásmo zmizí ze šumu a okolí zůstane. Šířku pak upravte podle sluchu.</li>
+<li>Pro srovnání přepněte na <b>Celý šum</b>. Klasické maskování tinitu používá právě šum bez výřezu.</li>
+</ol>
+<h2>Hlasitost</h2>
+<p>Nastavte ji tak, aby byl zvuk příjemný a dalo se přes něj normálně mluvit. Tinitus nemusí úplně překrýt. Stránka nezná skutečnou hlasitost ve vašich sluchátkách, záleží i na nastavení telefonu. Pokud se tinitus po poslechu zhorší, přestaňte.</p>
+<h2>Kdy jít k lékaři</h2>
+<ul>
+<li>Sluch se zhoršil náhle, během hodin až tří dnů: vyhledejte lékaře ještě týž den.</li>
+<li>K tinitu se přidalo ochrnutí tváře, silná závrať nebo jiné neurologické příznaky: volejte 155 nebo 112.</li>
+<li>Tinitus tepe v rytmu srdce, je jen v jednom uchu nebo trvá déle než půl roku: objednejte se na ORL.</li>
+</ul>
+<p style="margin-top:14px">Stránka slouží k vyzkoušení zvuku. Není to zdravotnický prostředek ani léčba. Podklady: <a href="https://www.nice.org.uk/guidance/NG155/chapter/recommendations">NICE NG155</a>, <a href="https://www.aafp.org/afp/2021/0601/p663.html">AAFP 2021</a>, <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4797223">klinická studie hudby s výřezem</a>.</p>
+</div></section>
+<div id="bar"><div class="in"><button id="play">Přehrát</button><button id="inv"></button></div></div>
+
+<script>{
+const $=i=>document.getElementById(i),cl=(x,a,b)=>Math.min(b,Math.max(a,x));
+const nf=(x,d=0)=>x.toLocaleString('cs-CZ',{maximumFractionDigits:d});
+const FMIN=100,FMAX=16000,VDB=50,TONE=.06,KEY='sum-vyrez-1';
+
+/* ---------- stav ---------- */
+const S={vol:40,fl:6000,fr:6000,w:1,mode:'tone',seek:'tone',col:'white',edge:'soft',bal:0,timer:'0'};
+const OPT={
+ mode:{tone:'Tón',band:'Jen pásmo',notch:'Bez pásma',full:'Celý šum'},
+ col:{white:'Bílý',pink:'Růžový',brown:'Hnědý',blue:'Modrý'},
+ edge:{soft:'Oblé',hard:'Strmé'},
+ timer:{0:'Ne',15:'15 min',30:'30 min',60:'60 min'}};
+const SLOPE={white:0,pink:-.5,brown:-1,blue:.5},EXP={soft:2,hard:10};
+try{const o=JSON.parse(localStorage.getItem(KEY)||'{}');
+ for(const k in OPT)if(o[k] in OPT[k])S[k]=o[k];
+ if(o.seek==='band')S.seek='band';
+ if(Math.abs(o.bal)<=100)S.bal=Math.round(o.bal);else if(o.ear)S.bal={left:-100,right:100}[o.ear]||0;
+ if(o.vol>=0)S.vol=Math.min(40,o.vol);           // po otevření nikdy ne nahlas
+ for(const k of['fl','fr']){const f=o[k]||o.fc;if(f>=FMIN&&f<=FMAX)S[k]=f}if(o.w>=.1&&o.w<=3)S.w=o.w;}catch(e){}
+S.timer='0';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* ---------- tvar pásma: bandG = pásmo, 1-bandG = výřez (přesný doplněk) ---------- */
+const bandG=(f,q)=>Math.exp(-Math.LN2*Math.pow(Math.abs(Math.log2(f/q.fc))/(q.w/2),q.p));
+const shape=(f,q)=>q.mode==='full'?1:q.mode==='band'?bandG(f,q):1-bandG(f,q);
+const aW=f=>{const s=f*f;return 1.2589*148693636*s*s/((s+424.36)*Math.sqrt((s+11599.29)*(s+544496.41))*(s+148693636))};
+// podobná vnímaná hlasitost pro všechny barvy šumu; nejvýš RMS 0,2, aby se zvuk nepřebudil
+const norm=(slope,sr)=>{let a=0,b=0;const hi=Math.min(20000,sr/2),n=600,r=Math.log(hi/20)/n;
+ for(let i=0;i<n;i++){const f=20*Math.exp((i+.5)*r),c=Math.pow(f/1000,2*slope)*f*r;a+=c;b+=c*aW(f)**2}
+ const rms=Math.min(.2,.11*Math.sqrt(a/b));return rms*Math.sqrt(2/(a/(sr/2)))};
+
+/* ---------- syntéza šumu ve spektru: náhodné fáze x tvar, pak FFT; smyčka navazuje beze švu ---------- */
+function core(bandG,shape){
+ const C={};
+ const prep=N=>{if(C[N])return C[N];const c=new Float32Array(N),s=new Float32Array(N),tc=new Float32Array(N/2),ts=new Float32Array(N/2);
+  for(let i=0;i<N;i++){const a=Math.random()*2*Math.PI;c[i]=Math.cos(a);s[i]=Math.sin(a)}
+  for(let i=0;i<N/2;i++){tc[i]=Math.cos(2*Math.PI*i/N);ts[i]=Math.sin(2*Math.PI*i/N)}
+  return C[N]={c,s,tc,ts}};
+ return q=>{const N=q.N,{c,s,tc,ts}=prep(N),re=new Float32Array(N),im=new Float32Array(N),k0=q.k/Math.sqrt(2*N),ql={...q,fc:q.fl},qr={...q,fc:q.fr};
+  for(let k=1;k<N/2;k++){const f=k*q.sr/N;if(f<20)continue;if(f>20000)break;
+   // levé ucho = reálná část výsledku, pravé = imaginární; každé má vlastní tvar i vlastní fáze
+   const a=k0*(q.slope?Math.pow(f/1000,q.slope):1),m=N-k,l=a*shape(f,ql),p=a*shape(f,qr);
+   const lr=l*c[k],li=l*s[k],pr=p*c[m],pi=p*s[m];
+   re[k]=lr-pi;im[k]=li+pr;re[m]=lr+pi;im[m]=pr-li}
+  for(let i=1,j=0;i<N;i++){let b=N>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+  for(let L=2;L<=N;L*=2){const h=L/2,st=N/L;for(let i=0;i<N;i+=L)for(let j=0,t=0;j<h;j++,t+=st){
+   const u=i+j,v=u+h,x=re[v]*tc[t]-im[v]*ts[t],y=re[v]*ts[t]+im[v]*tc[t];re[v]=re[u]-x;im[v]=im[u]-y;re[u]+=x;im[u]+=y}}
+  return{re,im}}}
+let worker=null,local=null,done=null;
+const useLocal=()=>{worker=null;local=local||core(bandG,shape)};
+try{const src=`const bandG=${bandG},shape=${shape};const make=(${core})(bandG,shape);onmessage=e=>{const r=make(e.data);postMessage(r,[r.re.buffer,r.im.buffer])}`;
+ worker=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+ worker.onmessage=e=>{const d=done;done=null;d&&d(e.data)};
+ worker.onerror=()=>{useLocal();const d=done,q=lastQ;done=null;if(d)d(local(q))}}catch(e){useLocal()}
+let lastQ=null;
+const synth=(q,cb)=>{lastQ=q;if(worker){done=cb;worker.postMessage(q)}else setTimeout(()=>cb(local(q)),0)};
+
+/* ---------- přehrávání ---------- */
+let ac=null,G={},cur=null,on=false,busy=false,want=null,settle=0,susp=0,deadline=0;
+const SMALL=1<<17,BIG=1<<20,FADE=.06;
+const volG=()=>S.vol<=0?0:Math.pow(10,-VDB*(1-S.vol/100)/20);
+const glide=(p,v,t=.03)=>p.setTargetAtTime(v,ac.currentTime,t);
+function build(){
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}   // iPhone: hraje i s vypnutým zvoněním
+ ac=new(window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'});
+ const g=v=>{const n=ac.createGain();n.gain.value=v;return n};
+ G={noise:g(0),tone:g(0),bus:g(1),vol:g(volG()),fade:g(0),L:g(1),R:g(1),aL:ac.createAnalyser(),aR:ac.createAnalyser(),oL:ac.createOscillator(),oR:ac.createOscillator()};
+ G.bus.channelCount=2;G.bus.channelCountMode='explicit';
+ for(const a of[G.aL,G.aR]){a.fftSize=8192;a.smoothingTimeConstant=.88}
+ const sp=ac.createChannelSplitter(2),mg=ac.createChannelMerger(2),tm=ac.createChannelMerger(2);
+ G.oL.frequency.value=S.fl;G.oR.frequency.value=S.fr;G.oL.connect(tm,0,0);G.oR.connect(tm,0,1);tm.connect(G.tone);
+ {const t=ac.currentTime+.01;G.oL.start(t);G.oR.start(t)}
+ G.tone.connect(G.bus);G.noise.connect(G.bus);G.bus.connect(G.vol);G.vol.connect(G.fade);G.fade.connect(sp);
+ sp.connect(G.L,0);sp.connect(G.R,1);G.L.connect(G.aL);G.R.connect(G.aR);G.L.connect(mg,0,0);G.R.connect(mg,0,1);mg.connect(ac.destination);
+ ac.onstatechange=()=>{if(on&&ac.state!=='running'&&!document.hidden)ac.resume().catch(()=>{});label()}}
+const query=N=>({N,sr:ac.sampleRate,mode:S.mode,fl:S.fl,fr:S.fr,w:S.w,p:EXP[S.edge],slope:SLOPE[S.col],k:norm(SLOPE[S.col],ac.sampleRate)});
+const curve=f=>Float32Array.from({length:33},(_,i)=>f(i/32));
+const IN={lin:curve(x=>x),pow:curve(x=>Math.sin(x*Math.PI/2))},OUT={lin:curve(x=>1-x),pow:curve(x=>Math.cos(x*Math.PI/2))};
+function swap(d,N){
+ const b=ac.createBuffer(2,N,ac.sampleRate);b.copyToChannel(d.re,0);b.copyToChannel(d.im,1);
+ const src=ac.createBufferSource(),g=ac.createGain(),n=Math.ceil((ac.currentTime+.01)*ac.sampleRate),t=n/ac.sampleRate;
+ const kind=cur&&cur.N===N?'lin':'pow';                    // stejná délka = stejné fáze, mění se jen pásmo
+ src.buffer=b;src.loop=true;src.connect(g);g.connect(G.noise);g.gain.value=0;
+ g.gain.setValueCurveAtTime(IN[kind],t,FADE);src.start(t,(n%N)/ac.sampleRate);
+ if(cur){cur.g.gain.setValueCurveAtTime(OUT[kind],t,FADE);cur.src.stop(t+FADE+.02);const o=cur;o.src.onended=()=>o.g.disconnect()}
+ cur={src,g,N}}
+function route(){const t=S.mode==='tone';glide(G.tone.gain,t?TONE:0,.02);glide(G.noise.gain,t?0:1,.02)}
+function pump(){
+ if(busy||!want||!ac)return;const N=want;want=null;if(S.mode==='tone')return;busy=true;
+ synth(query(N),d=>{swap(d,N);if(S.mode!=='tone')route();setTimeout(()=>{busy=false;pump()},FADE*1000+50)})}
+function noise(){if(!on)return;if(S.mode==='tone'){route();return}
+ want=SMALL;pump();clearTimeout(settle);settle=setTimeout(()=>{want=BIG;pump()},500)}
+function start(){
+ if(!ac)build();clearTimeout(susp);on=true;ac.resume().catch(()=>{});
+ G.fade.gain.cancelScheduledValues(0);glide(G.fade.gain,1,.4);ear();noise();
+ deadline=+S.timer?Date.now()+S.timer*60000:0;label();dirty()}
+function stop(t=.06){on=false;deadline=0;clearTimeout(settle);want=null;glide(G.fade.gain,0,t);
+ susp=setTimeout(()=>{if(!on)ac.suspend();dirty()},t*6000);label();dirty()}
+// vyvážení jen ztišuje opačnou stranu, zvolené ucho nikdy nezesílí
+const side=d=>d<=0?1:(1-d/100)**2;
+const ear=()=>{if(ac){glide(G.L.gain,side(S.bal));glide(G.R.gain,side(-S.bal))}};
+setInterval(()=>{if(on&&deadline&&Date.now()>deadline){stop(3);S.timer='0';segs()}},1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&on&&ac.state!=='running')ac.resume().catch(()=>{});dirty()});
+
+/* ---------- graf ---------- */
+const cv=$('plot'),cx=cv.getContext('2d'),X0=50,X1=20000,TOP=-35,BOT=-135,buf=new Float32Array(4096);let raf=0;
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+const fx=(x,W)=>X0*Math.pow(X1/X0,x/W),xf=(f,W)=>Math.log(f/X0)/Math.log(X1/X0)*W;
+const dirty=()=>{if(!raf)raf=requestAnimationFrame(draw)};
+function draw(){
+ raf=0;const W=cv.clientWidth,H=cv.clientHeight,r=Math.min(2,devicePixelRatio||1);if(!W)return;
+ if(cv.width!==Math.round(W*r)||cv.height!==Math.round(H*r)){cv.width=Math.round(W*r);cv.height=Math.round(H*r)}
+ cx.setTransform(r,0,0,r,0,0);cx.clearRect(0,0,W,H);
+ const P=(H-22-8)/2,sr=ac?ac.sampleRate:48000,sl=SLOPE[S.col],k=norm(sl,sr),df=sr/8192;
+ const live=ac&&ac.state==='running'&&!calm.matches;
+ cx.font='13px "Instrument Sans",system-ui,sans-serif';cx.textBaseline='alphabetic';
+ for(const f of[100,200,500,1000,2000,5000,10000]){const x=xf(f,W);cx.fillStyle='#ffffff1c';cx.fillRect(x,0,1,P);cx.fillRect(x,P+8,1,P);
+  cx.fillStyle='#a9cdc8';cx.textAlign='center';cx.fillText(f<1000?f:f/1000+' k',x,H-5)}
+ cx.textAlign='left';cx.fillText('Hz',2,H-5);
+ const panel=(fc,name,an,gain)=>{
+  const B=P,y=d=>cl((TOP-d)/(TOP-BOT),0,1)*B,q={mode:S.mode,fc,w:S.w,p:EXP[S.edge]},v=20*Math.log10(volG()*gain||1e-9);
+  const base=10*Math.log10(k*k/2*.3046/8192)+v,lev=(f,g)=>base+20*sl*Math.log10(f/1000)+20*Math.log10(g+1e-9);
+  const lo=fc*2**(-S.w/2),hi=fc*2**(S.w/2),a=xf(lo,W),b=Math.min(W,xf(hi,W)),c=xf(fc,W);
+  cx.fillStyle='#ffffff40';cx.fillRect(0,B,W,1);
+  cx.fillStyle='#ff8a6b2e';cx.fillRect(a,0,Math.max(1,b-a),B);
+  const path=(fn,close)=>{cx.beginPath();if(close)cx.moveTo(0,B);for(let x=0;x<=W;x+=1)cx.lineTo(x,y(fn(fx(x,W),x)));if(close){cx.lineTo(W,B);cx.closePath()}};
+  if(live){an.getFloatFrequencyData(buf);
+   path((f,x)=>{const i=f/df,j=fx(x+1,W)/df,m=Math.floor(i);if(j-i<1.5){const t=i-m;return buf[m]*(1-t)+(buf[m+1]??-200)*t}
+    let s=0,n=0;for(let u=m;u<j&&u<buf.length;u++){s+=10**(buf[u]/10);n++}return n?10*Math.log10(s/n+1e-20):-200},true);
+   cx.fillStyle='#bfe6dc';cx.globalAlpha=.75;cx.fill();cx.globalAlpha=1}
+  if(S.mode==='tone'){const p=y(20*Math.log10(TONE*.21)+v);
+   path(f=>lev(f,1-bandG(f,q)));cx.setLineDash([3,5]);cx.strokeStyle='#bfe6dcaa';cx.lineWidth=1.5;cx.stroke();cx.setLineDash([]);
+   if(p<B-1){cx.strokeStyle='#ff8a6b';cx.lineWidth=3;cx.beginPath();cx.moveTo(c,B);cx.lineTo(c,p);cx.stroke();cx.fillStyle='#ff8a6b';cx.beginPath();cx.arc(c,p,5,0,7);cx.fill()}
+  }else{path(f=>lev(f,shape(f,q)),!live);if(!live){cx.fillStyle='#bfe6dc33';cx.fill()}
+   path(f=>lev(f,shape(f,q)));cx.strokeStyle='#fff';cx.lineWidth=2.5;cx.stroke();
+   if(S.mode!=='full'){cx.strokeStyle='#ff8a6b';cx.lineWidth=1.5;cx.setLineDash([4,4]);cx.beginPath();cx.moveTo(c,0);cx.lineTo(c,B);cx.stroke();cx.setLineDash([])}}
+  const tx=`${nf(lo)} – ${nf(hi)} Hz`,tw=cx.measureText(tx).width+12,nw=cx.measureText(name).width+12,lx=cl((a+b)/2-tw/2,nw,W-tw);
+  cx.fillStyle='#ff8a6b';cx.fillRect(lx,0,tw,20);cx.fillStyle='#2a0d05';cx.fillText(tx,lx+6,14.5);
+  cx.fillStyle='#fff';cx.fillText(name,2,14.5)};
+ panel(S.fl,'Levé',G.aL,side(S.bal));cx.save();cx.translate(0,P+8);panel(S.fr,'Pravé',G.aR,side(-S.bal));cx.restore();
+ if(live&&!document.hidden)dirty()}
+const plotRO=new ResizeObserver(dirty);plotRO.observe(cv);
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);const i=e.offsetY<(cv.clientHeight-22)/2?'fl':'fr';cv._d={x:e.clientX,i,f:S[i]}});
+cv.addEventListener('pointermove',e=>{if(!cv._d)return;setV(cv._d.i,cv._d.f*Math.pow(X1/X0,(e.clientX-cv._d.x)/cv.clientWidth))});
+for(const t of['pointerup','pointercancel'])cv.addEventListener(t,()=>cv._d=null);
+
+/* ---------- knoflíky ---------- */
+const lg=(a,b)=>({to:t=>a*Math.pow(b/a,t),fr:v=>Math.log(v/a)/Math.log(b/a)});
+const FQ={un:'Hz',a:FMIN,b:FMAX,d:0,rd:v=>Math.round(v),...lg(FMIN,FMAX),st:(v,s)=>s>0?Math.max(v+1,v*1.01):Math.min(v-1,v/1.01)};
+const K={
+ vol:{nm:'Hlasitost',un:'/ 100',a:0,b:100,d:1,rd:v=>Math.round(v*2)/2,to:t=>t*100,fr:v=>v/100,st:(v,s)=>v+s*.5},
+ bal:{nm:'Vyvážení',un:'%',a:-100,b:100,d:0,rd:v=>Math.round(v),to:t=>{const v=t*200-100;return Math.abs(v)<5?0:v},fr:v=>(v+100)/200,st:(v,s)=>v+s,
+  tx:v=>v?(v<0?'L ':'P ')+Math.abs(v):'0',rdx:s=>{const m=s.toUpperCase().match(/^([LP]?)([-−–]?)(\d+\.?\d*)/);return m?m[3]*(m[1]==='L'||m[2]?-1:1):NaN}},
+ w:{nm:'Šířka',un:'okt.',a:.1,b:3,d:2,rd:v=>Math.round(v*100)/100,...lg(.1,3),st:(v,s)=>v+s*.05},
+ fl:{nm:'Levé ucho (Hz)',...FQ},fr:{nm:'Pravé ucho (Hz)',...FQ}};
+const isF=i=>i==='fl'||i==='fr',txt=i=>K[i].tx?K[i].tx(S[i]):nf(S[i],K[i].d);
+const pt=(t,r)=>{const a=(135+270*t)*Math.PI/180;return[50+r*Math.cos(a),50+r*Math.sin(a)]};
+const arc=(t,z=0)=>{const u=Math.min(z,t),w=Math.max(z,t);return`M${pt(u,43)}A43 43 0 ${w-u>2/3?1:0} 1 ${pt(w,43)}`};
+const knob=i=>{const k=K[i],inp=`<input id="i-${i}" inputmode="${i==='bal'?'text':'decimal'}" autocomplete="off" enterkeyhint="done">`,
+ bt=s=>`<button data-k="${i}" data-s="${s}" aria-label="${k.nm}: ${i==='bal'?(s<0?'víc doleva':'víc doprava'):s<0?'méně':'více'}">${s<0?'−':'+'}</button>`;
+ return`<div class="k"><label class="nm" for="i-${i}">${k.nm}</label>
+<svg id="k-${i}" viewBox="0 0 100 100" role="slider" tabindex="0" aria-label="${k.nm}" aria-valuemin="${k.a}" aria-valuemax="${k.b}">
+<path d="${arc(1)}" fill="none" stroke="var(--line)" stroke-width="7" stroke-linecap="round"/><path class="a" fill="none" stroke="var(--hot)" stroke-width="7" stroke-linecap="round"/>
+<circle cx="50" cy="50" r="33" fill="var(--deep)"/><line class="p" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>
+${isF(i)?`<div class="fq">${bt(-1)}${inp}${bt(1)}</div><div class="oct"><button data-o="${i}" data-m=".5" aria-label="${k.nm}: o oktávu níž">OKT −</button><button data-o="${i}" data-m="2" aria-label="${k.nm}: o oktávu výš">OKT +</button></div>`
+:`<div class="val">${inp}<span>${k.un}</span></div><div class="pm">${bt(-1)}${bt(1)}</div>`}</div>`};
+$('knobs').innerHTML=['vol','bal','w'].map(knob).join('');$('freqs').innerHTML=['fl','fr'].map(knob).join('');
+function show(i){const k=K[i],t=cl(k.fr(S[i]),0,1),s=$('k-'+i),[x1,y1]=pt(t,16),[x2,y2]=pt(t,27),p=s.querySelector('.p');
+ s.querySelector('.a').setAttribute('d',i==='bal'?(S.bal?arc(t,.5):''):t>.002?arc(t):'');for(const[n,v]of Object.entries({x1,y1,x2,y2}))p.setAttribute(n,v);
+ s.setAttribute('aria-valuenow',S[i]);s.setAttribute('aria-valuetext',i==='bal'?(S.bal?`${Math.abs(S.bal)} % ${S.bal<0?'vlevo':'vpravo'}`:'uprostřed'):nf(S[i],k.d)+' '+k.un);
+ const f=$('i-'+i);if(document.activeElement!==f)f.value=txt(i)}
+function setV(i,v){const k=K[i];v=cl(k.rd(v),k.a,k.b);if(v===S[i]||!isFinite(v))return;S[i]=v;show(i);say();save();dirty();
+ if(!ac)return;if(i==='vol')glide(G.vol.gain,volG());else if(i==='bal')ear();else{if(isF(i))glide((i==='fl'?G.oL:G.oR).frequency,S[i],.015);if(S.mode==='band'||S.mode==='notch')noise()}}
+for(const i in K){const k=K[i],s=$('k-'+i),f=$('i-'+i);let d=null;
+ if(i==='bal')s.addEventListener('dblclick',()=>setV('bal',0));
+ s.addEventListener('pointerdown',e=>{s.setPointerCapture(e.pointerId);d={x:e.clientX,y:e.clientY,t:k.fr(S[i])};e.preventDefault();s.focus({preventScroll:true})});
+ s.addEventListener('pointermove',e=>{if(!d)return;d.t=cl(d.t+((e.clientX-d.x)+(d.y-e.clientY))/(isF(i)?420:300),0,1);d.x=e.clientX;d.y=e.clientY;setV(i,k.to(d.t))});
+ for(const t of['pointerup','pointercancel'])s.addEventListener(t,()=>d=null);
+ s.addEventListener('keydown',e=>{const u={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1,PageUp:10,PageDown:-10}[e.key];if(!u)return;e.preventDefault();let v=S[i];for(let n=Math.abs(u);n--;)v=k.st(v,Math.sign(u));setV(i,v)});
+ f.addEventListener('focus',()=>f.select());
+ f.addEventListener('keydown',e=>{if(e.key==='Enter')f.blur()});
+ f.addEventListener('blur',()=>{const raw=f.value.replace(/\s/g,'').replace(',','.');if(k.rdx){setV(i,k.rdx(raw));setTimeout(()=>show(i),0);return}
+  const m=f.value.toLowerCase().replace(/\s/g,'').replace(',','.').match(/^(\d*\.?\d+)(k?)/);if(m)setV(i,m[1]*(m[2]&&isF(i)?1000:1));setTimeout(()=>show(i),0)})}
+const hold=b=>{let t=0;const go=()=>setV(b.dataset.k,K[b.dataset.k].st(S[b.dataset.k],+b.dataset.s)),end=()=>{clearTimeout(t);t=0};
+ b.addEventListener('pointerdown',()=>{end();go();const rep=()=>{go();t=setTimeout(rep,70)};t=setTimeout(rep,400)});
+ for(const e of['pointerup','pointercancel','pointerleave'])b.addEventListener(e,end);
+ b.addEventListener('click',e=>{if(e.detail===0)go()});b.addEventListener('contextmenu',e=>e.preventDefault())};
+document.querySelectorAll('[data-k]').forEach(hold);
+document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>setV(b.dataset.o,S[b.dataset.o]*b.dataset.m));
+
+/* ---------- přepínače ---------- */
+$('opts').innerHTML=[['col','Druh šumu'],['edge','Okraje pásma'],['timer','Vypnout za']].map(([i,n])=>`<div><h2>${n}</h2><div class="seg" id="${i}" role="group" aria-label="${n}"></div></div>`).join('');
+for(const g in OPT){$(g).innerHTML=(g==='timer'?['0','15','30','60']:Object.keys(OPT[g])).map(v=>`<button data-v="${v}">${OPT[g][v]}</button>`).join('');
+ $(g).addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(g,b.dataset.v)})}
+function segs(){for(const g in OPT)for(const b of $(g).children)b.setAttribute('aria-pressed',b.dataset.v===S[g])}
+function pick(g,v){S[g]=v;if(g==='mode'&&(v==='tone'||v==='band'))S.seek=v;
+ if(g==='timer')deadline=on&&+v?Date.now()+v*60000:0;else noise();
+ segs();say();label();save();dirty()}
+function say(){const f=S.fl===S.fr?nf(S.fl)+' Hz':`${nf(S.fl)} Hz vlevo a ${nf(S.fr)} Hz vpravo`;$('say').textContent={
+ tone:`Hledání: čistý tón ${f}. Slaďte s tinitem.`,
+ band:`Hledání: jen pásmo šumu kolem ${f}, pro syčivý tinitus.`,
+ notch:`Inverze: šum, ze kterého je odečtené pásmo kolem ${f}.`,
+ full:'Srovnání: celý šum, nic není odečtené.'}[S.mode]}
+const seeking=()=>S.mode==='tone'||S.mode==='band';
+function label(){$('play').textContent=on?'Zastavit':'Přehrát';$('inv').textContent=seeking()?'Invertovat':S.seek==='tone'?'Zpět k tónu':'Zpět k pásmu'}
+$('play').onclick=()=>on?stop():start();
+$('inv').onclick=()=>pick('mode',seeking()?'notch':S.seek);
+for(const i in K)show(i);segs();say();label();dirty();document.fonts&&document.fonts.ready.then(dirty);
+}</script>
+</body></html>
